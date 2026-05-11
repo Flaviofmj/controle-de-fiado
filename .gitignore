@@ -1,0 +1,30 @@
+# Arquivos de build e dependências
+node_modules/
+app-android/
+app-exe/
+deploy/
+surge-deploy/
+.netlify/
+
+# Arquivos de build Android
+*.apk
+*.aab
+*.dex
+
+# Executável desktop
+*.exe
+
+# Scripts de geração (não são parte do app)
+generate-icon-512.js
+generate_portfolio_pdf.py
+generate_simple_pdf.py
+
+# Outros diretórios não essenciais
+projeto.fiado/
+"Aula Demtrius Caixa muda de cor"/
+"Documentos do meu primeiro apk"/
+
+# Logs e OS
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Controle de Fiado</title>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', sans-serif; background: #d6d9e0; color: #1a1a2e; min-height: 100vh; }
+
+    #loadingScreen {
+      display: flex; align-items: center; justify-content: center;
+      min-height: 100vh; flex-direction: column; gap: 16px;
+      background: linear-gradient(135deg, #1a1a2e, #16213e, #0f3460);
+    }
+    .spinner {
+      width: 48px; height: 48px; border: 4px solid rgba(255,255,255,0.2);
+      border-top-color: #4361ee; border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loadingScreen p { color: rgba(255,255,255,0.6); font-size: 0.9rem; }
+
+    #authScreen {
+      display: none; align-items: center; justify-content: center;
+      min-height: 100vh; padding: 16px;
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+    }
+    .auth-box {
+      background: white; border-radius: 20px; padding: 36px 32px;
+      width: 100%; max-width: 400px;
+      box-shadow: 0 16px 48px rgba(0,0,0,0.3); animation: popIn 0.3s ease;
+    }
+    .auth-logo { text-align: center; margin-bottom: 24px; }
+    .auth-logo h1 { font-size: 1.6rem; font-weight: 800; color: #1a1a2e; margin-top: 10px; }
+    .auth-logo p { font-size: 0.88rem; color: #888; margin-top: 4px; }
+
+    .auth-tabs {
+      display: flex; background: #f0f2f5; border-radius: 10px; padding: 4px; margin-bottom: 24px;
+    }
+    .auth-tab {
+      flex: 1; padding: 9px; text-align: center; border-radius: 8px; cursor: pointer;
+      font-size: 0.9rem; font-weight: 600; color: #888; transition: all 0.2s; border: none; background: transparent;
+    }
+    .auth-tab.active { background: white; color: #4361ee; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+
+    .auth-form { display: none; }
+    .auth-form.active { display: block; }
+
+    .form-group { margin-bottom: 16px; }
+    .form-group label { display: block; font-size: 0.88rem; font-weight: 600; margin-bottom: 6px; color: #555; }
+    .form-group input {
+      width: 100%; padding: 11px 14px; border: 2px solid #e0e0e0; border-radius: 9px;
+      font-size: 1rem; outline: none; transition: border-color 0.2s; font-family: inherit;
+    }
+    .form-group input:focus { border-color: #4361ee; }
+
+    .btn-full {
+      width: 100%; padding: 12px; border: none; border-radius: 10px;
+      font-size: 1rem; font-weight: 700; cursor: pointer; transition: all 0.2s; margin-top: 4px;
+    }
+    .btn-full:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-full:active { transform: scale(0.98); }
+    .btn-login { background: #4361ee; color: white; }
+    .btn-login:hover:not(:disabled) { background: #3451d1; }
+    .btn-register { background: #2ec4b6; color: white; }
+    .btn-register:hover:not(:disabled) { background: #25a99d; }
+
+    .auth-msg { border-radius: 8px; padding: 10px 14px; font-size: 0.88rem; margin-bottom: 14px; display: none; }
+    .auth-error  { background: #fde8e8; color: #c0392b; }
+    .auth-success{ background: #d4edda; color: #155724; }
+
+    #appScreen { display: none; }
+
+    header {
+      background: linear-gradient(135deg, #1a1a2e, #16213e); color: white;
+      padding: 14px 24px; display: flex; align-items: center; gap: 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    }
+    header h1 { font-size: 1.4rem; font-weight: 700; }
+    .header-company { font-size: 0.8rem; color: rgba(255,255,255,0.6); margin-top: 2px; }
+    .header-right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+    .header-user {
+      font-size: 0.82rem; color: rgba(255,255,255,0.7);
+      padding: 6px 10px; border-radius: 8px; background: rgba(255,255,255,0.1);
+    }
+    .btn-config {
+      background: rgba(255,255,255,0.15); border: none; color: white;
+      padding: 7px 13px; border-radius: 8px; cursor: pointer;
+      font-size: 0.85rem; font-weight: 600; transition: background 0.2s;
+    }
+    .btn-config:hover { background: rgba(255,255,255,0.25); }
+
+    .container { max-width: 900px; margin: 0 auto; padding: 24px 16px; }
+    .top-bar { display: flex; gap: 12px; margin-bottom: 24px; flex-wrap: wrap; }
+    .search-box {
+      flex: 1; min-width: 200px; padding: 10px 16px; border: 2px solid #e0e0e0;
+      border-radius: 10px; font-size: 1rem; background: white; outline: none; transition: border-color 0.2s;
+    }
+    .search-box:focus { border-color: #4361ee; }
+
+    .btn { padding: 10px 20px; border: none; border-radius: 10px; font-size: 0.95rem; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: #4361ee; color: white; }
+    .btn-primary:hover { background: #3451d1; }
+    .btn-success { background: #2ec4b6; color: white; }
+    .btn-success:hover { background: #25a99d; }
+    .btn-danger { background: #e63946; color: white; }
+    .btn-danger:hover { background: #c1121f; }
+    .btn-warning { background: #f4a261; color: white; }
+    .btn-warning:hover { background: #e76f51; }
+    .btn-sm { padding: 6px 12px; font-size: 0.82rem; border-radius: 7px; }
+
+    .card {
+      background: white; border-radius: 14px; box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+      margin-bottom: 14px; overflow: hidden; transition: box-shadow 0.2s;
+    }
+    .card:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.13); }
+    .card-header {
+      display: flex; align-items: center; padding: 16px 20px;
+      gap: 14px; cursor: pointer; user-select: none;
+    }
+    .avatar {
+      width: 46px; height: 46px; border-radius: 50%;
+      background: linear-gradient(135deg, #4361ee, #2ec4b6);
+      display: flex; align-items: center; justify-content: center;
+      color: white; font-weight: 700; font-size: 1.1rem; flex-shrink: 0;
+    }
+    .client-info { flex: 1; }
+    .client-name { font-weight: 700; font-size: 1rem; }
+    .client-date { font-size: 0.78rem; color: #888; margin-top: 2px; }
+    .debt-badge { padding: 6px 14px; border-radius: 20px; font-weight: 700; font-size: 0.95rem; }
+    .debt-zero { background: #d4edda; color: #155724; }
+    .debt-positive { background: #fde8e8; color: #c0392b; }
+    .card-body { display: none; padding: 0 20px 20px; border-top: 1px solid #f0f0f0; }
+    .card-body.open { display: block; }
+    .history-title { font-weight: 600; margin: 14px 0 8px; color: #555; font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.5px; }
+    .history-list { list-style: none; }
+    .history-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px dashed #eee; font-size: 0.9rem; }
+    .history-item:last-child { border-bottom: none; }
+    .history-item .desc { color: #333; flex: 1; }
+    .history-item .date { color: #aaa; font-size: 0.78rem; margin: 0 12px; }
+    .history-item .value { font-weight: 700; }
+    .value-compra { color: #e63946; }
+    .value-pagamento { color: #2ec4b6; }
+    .action-row { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+
+    .overlay {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+      z-index: 100; align-items: center; justify-content: center; padding: 16px;
+    }
+    .overlay.show { display: flex; }
+    .modal {
+      background: white; border-radius: 16px; padding: 28px; width: 100%; max-width: 420px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.2); animation: popIn 0.2s ease;
+    }
+    @keyframes popIn { from { transform: scale(0.92); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    .modal h2 { font-size: 1.2rem; margin-bottom: 20px; color: #1a1a2e; }
+    .modal .form-group { margin-bottom: 16px; }
+    .modal .form-group label { display: block; font-size: 0.88rem; font-weight: 600; margin-bottom: 6px; color: #555; }
+    .modal .form-group input {
+      width: 100%; padding: 10px 14px; border: 2px solid #e0e0e0; border-radius: 9px;
+      font-size: 1rem; outline: none; transition: border-color 0.2s; font-family: inherit;
+    }
+    .modal .form-group input:focus { border-color: #4361ee; }
+    .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 6px; }
+
+    .empty-state { text-align: center; padding: 48px 24px; color: #aaa; }
+    .empty-state .icon { font-size: 3rem; margin-bottom: 12px; }
+    .empty-state p { font-size: 1rem; }
+
+    .summary-bar { display: flex; gap: 14px; margin-bottom: 24px; flex-wrap: wrap; }
+    .summary-card {
+      flex: 1; min-width: 140px; background: white; border-radius: 12px;
+      padding: 16px 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.07); text-align: center;
+    }
+    .summary-card .s-label { font-size: 0.8rem; color: #888; margin-bottom: 4px; }
+    .summary-card .s-value { font-size: 1.5rem; font-weight: 700; }
+    .s-clients { color: #4361ee; }
+    .s-debt { color: #e63946; }
+
+    .chevron { width: 20px; height: 20px; transition: transform 0.2s; color: #bbb; flex-shrink: 0; }
+    .chevron.rotated { transform: rotate(180deg); }
+    .no-results { text-align: center; padding: 32px; color: #aaa; }
+
+    .toast {
+      position: fixed; bottom: 16px; right: 16px; background: #1a1a2e; color: white;
+      padding: 10px 18px; border-radius: 10px; font-size: 0.85rem;
+      opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 300;
+    }
+    .toast.show { opacity: 1; }
+
+    @media (max-width: 500px) {
+      header h1 { font-size: 1.1rem; }
+      .summary-card .s-value { font-size: 1.2rem; }
+      .auth-box { padding: 28px 20px; }
+      .header-user { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- LOADING -->
+<div id="loadingScreen">
+  <div class="spinner"></div>
+  <p>Carregando...</p>
+</div>
+
+<!-- AUTH -->
+<div id="authScreen">
+  <div class="auth-box">
+    <div class="auth-logo">
+      <svg width="72" height="72" viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="lg" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#4361ee"/>
+            <stop offset="100%" stop-color="#2ec4b6"/>
+          </linearGradient>
+          <filter id="sh"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#4361ee" flood-opacity="0.35"/></filter>
+        </defs>
+        <rect width="72" height="72" rx="18" fill="url(#lg)" filter="url(#sh)"/>
+        <text x="36" y="52" font-family="Arial Black,Arial,sans-serif" font-size="46" font-weight="900" fill="white" text-anchor="middle" letter-spacing="-2">F</text>
+      </svg>
+      <h1>Controle de Fiado</h1>
+      <p>Gerencie seus clientes com facilidade</p>
+    </div>
+
+    <div class="auth-tabs">
+      <button class="auth-tab active" id="tabLogin" onclick="switchTab('login')">Entrar</button>
+      <button class="auth-tab" id="tabRegister" onclick="switchTab('register')">Cadastrar</button>
+    </div>
+
+    <div class="auth-form active" id="formLogin">
+      <div class="auth-msg auth-error" id="loginError"></div>
+      <div class="auth-msg auth-success" id="loginSuccess"></div>
+      <div class="form-group">
+        <label>E-mail</label>
+        <input type="email" id="loginEmail" placeholder="seu@email.com" autocomplete="email" />
+      </div>
+      <div class="form-group">
+        <label style="display:flex;justify-content:space-between;align-items:center;">
+          Senha
+          <span onclick="openResetPassword()" style="font-weight:400;color:#4361ee;cursor:pointer;font-size:0.82rem;">Esqueci minha senha</span>
+        </label>
+        <input type="password" id="loginPass" placeholder="Sua senha" autocomplete="current-password" />
+      </div>
+      <button class="btn-full btn-login" id="btnLogin" onclick="doLogin()">Entrar</button>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:12px;cursor:pointer;font-size:0.85rem;color:#666;">
+        <input type="checkbox" id="rememberMe" style="width:16px;height:16px;cursor:pointer;" />
+        Lembrar meu e-mail
+      </label>
+    </div>
+
+    <!-- Reset de senha -->
+    <div class="auth-form" id="formReset">
+      <div class="auth-msg auth-error" id="resetError"></div>
+      <div class="auth-msg auth-success" id="resetSuccess"></div>
+      <p style="font-size:0.88rem;color:#666;margin-bottom:16px;">Informe seu e-mail e enviaremos um link para redefinir sua senha.</p>
+      <div class="form-group">
+        <label>E-mail</label>
+        <input type="email" id="resetEmail" placeholder="seu@email.com" autocomplete="email" />
+      </div>
+      <button class="btn-full btn-login" id="btnReset" onclick="doResetPassword()">Enviar link de recupera&ccedil;&atilde;o</button>
+      <button onclick="switchTab('login')" style="width:100%;margin-top:10px;padding:10px;border:none;background:transparent;color:#888;cursor:pointer;font-size:0.9rem;">&#8592; Voltar ao login</button>
+    </div>
+
+    <div class="auth-form" id="formRegister">
+      <div class="auth-msg auth-error" id="registerError"></div>
+      <div class="auth-msg auth-success" id="registerSuccess"></div>
+      <div class="form-group">
+        <label>Nome completo</label>
+        <input type="text" id="regName" placeholder="Seu nome" />
+      </div>
+      <div class="form-group">
+        <label>E-mail</label>
+        <input type="email" id="regEmail" placeholder="seu@email.com" autocomplete="email" />
+      </div>
+      <div class="form-group">
+        <label>Senha</label>
+        <input type="password" id="regPass" placeholder="M&iacute;nimo 6 caracteres" autocomplete="new-password" />
+      </div>
+      <div class="form-group">
+        <label>Confirmar senha</label>
+        <input type="password" id="regPassConfirm" placeholder="Repita a senha" autocomplete="new-password" />
+      </div>
+      <button class="btn-full btn-register" id="btnRegister" onclick="doRegister()">Criar Conta</button>
+    </div>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="appScreen">
+  <header>
+    <svg width="38" height="38" viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0">
+      <defs>
+        <linearGradient id="lgh" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#6b83f5"/>
+          <stop offset="100%" stop-color="#50ddd1"/>
+        </linearGradient>
+      </defs>
+      <rect width="72" height="72" rx="16" fill="url(#lgh)"/>
+      <text x="36" y="52" font-family="Arial Black,Arial,sans-serif" font-size="46" font-weight="900" fill="white" text-anchor="middle" letter-spacing="-2">F</text>
+    </svg>
+    <div>
+      <h1>Controle de Fiado</h1>
+      <div class="header-company" id="headerCompany"></div>
+    </div>
+    <div class="header-right">
+      <span class="header-user" id="headerUser"></span>
+      <button class="btn-config" onclick="openModal('company')">&#9881; Empresa</button>
+      <button class="btn-config" onclick="doLogout()">Sair</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <div class="summary-bar" id="summaryBar"></div>
+    <div class="top-bar">
+      <input class="search-box" id="searchInput" type="text" placeholder="Buscar cliente..." oninput="renderClients()" />
+      <button class="btn btn-primary" onclick="openModal('addClient')">+ Novo Cliente</button>
+    </div>
+    <div id="clientList"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- Modais -->
+<div class="overlay" id="modalAddClient">
+  <div class="modal">
+    <h2>&#128100; Novo Cliente</h2>
+    <div class="form-group"><label>Nome</label><input type="text" id="newClientName" placeholder="Nome completo" oninput="this.value = this.value.replace(/[^a-zA-ZÀ-ÿ\s'\-]/g, '')" /></div>
+    <div class="form-group"><label>Telefone (opcional)</label><input type="text" id="newClientPhone" placeholder="(00) 00000-0000" inputmode="numeric" oninput="this.value = this.value.replace(/\D/g, '')" /></div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('addClient')" style="background:#eee;color:#333">Cancelar</button>
+      <button class="btn btn-primary" onclick="saveNewClient()">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="modalAddPurchase">
+  <div class="modal">
+    <h2>&#128722; Nova Compra</h2>
+    <div class="form-group"><label>Descri&ccedil;&atilde;o</label><input type="text" id="purchaseDesc" placeholder="Ex: Pão, leite..." /></div>
+    <div class="form-group"><label>Valor (R$)</label><input type="number" id="purchaseValue" placeholder="0,00" min="0.01" step="0.01" /></div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('addPurchase')" style="background:#eee;color:#333">Cancelar</button>
+      <button class="btn btn-danger" onclick="savePurchase()">Lan&ccedil;ar Compra</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="modalPayment">
+  <div class="modal">
+    <h2>&#128181; Registrar Pagamento</h2>
+    <div class="form-group"><label>Valor pago (R$)</label><input type="number" id="paymentValue" placeholder="0,00" min="0.01" step="0.01" /></div>
+    <div class="form-group"><label>Observa&ccedil;&atilde;o (opcional)</label><input type="text" id="paymentNote" placeholder="Ex: Pix, dinheiro..." /></div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('payment')" style="background:#eee;color:#333">Cancelar</button>
+      <button class="btn btn-success" onclick="savePayment()">Confirmar Pagamento</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="modalDelete">
+  <div class="modal">
+    <h2>&#128465; Excluir Cliente</h2>
+    <p style="margin-bottom:20px;color:#555">Tem certeza? Esta a&ccedil;&atilde;o n&atilde;o pode ser desfeita.</p>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('delete')" style="background:#eee;color:#333">Cancelar</button>
+      <button class="btn btn-danger" onclick="confirmDelete()">Excluir</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="modalCompany">
+  <div class="modal">
+    <h2>&#9881; Dados da Empresa</h2>
+    <div class="form-group"><label>Nome da Empresa</label><input type="text" id="companyName" placeholder="Ex: Mercearia do João" /></div>
+    <div class="form-group"><label>Telefone (opcional)</label><input type="text" id="companyPhone" placeholder="(00) 00000-0000" /></div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('company')" style="background:#eee;color:#333">Cancelar</button>
+      <button class="btn btn-primary" onclick="saveCompany()">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const firebaseConfig = {
+    apiKey: "AIzaSyBVvDOd-pR22h-QXvTsVXwogjMUiJ5Xmx0",
+    authDomain: "controle-fiado-898fa.firebaseapp.com",
+    projectId: "controle-fiado-898fa",
+    storageBucket: "controle-fiado-898fa.firebasestorage.app",
+    messagingSenderId: "261018612393",
+    appId: "1:261018612393:web:90988dc6211371890e2fb8"
+  };
+
+  firebase.initializeApp(firebaseConfig);
+  const auth = firebase.auth();
+  const db   = firebase.firestore();
+
+  let clients = [];
+  let company = { name: '', phone: '' };
+  let activeClientId = null;
+  let currentUser = null;
+
+  // ===== UTILS =====
+  function formatMoney(v) {
+    return 'R$ ' + Number(v).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  }
+  function formatDate(iso) {
+    const d = new Date(iso);
+    return d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'});
+  }
+  function initials(name) {
+    return name.trim().split(' ').slice(0,2).map(w => w[0].toUpperCase()).join('');
+  }
+  function getDebt(client) {
+    return (client.history || []).reduce((acc, h) => h.type === 'compra' ? acc + h.value : acc - h.value, 0);
+  }
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg; el.classList.add('show');
+    setTimeout(() => el.classList.remove('show'), 2000);
+  }
+  function setBtn(id, loading) {
+    const b = document.getElementById(id);
+    b.disabled = loading; b.style.opacity = loading ? '0.6' : '1';
+  }
+
+  // ===== AUTH =====
+  function switchTab(tab) {
+    document.getElementById('formLogin').classList.toggle('active', tab === 'login');
+    document.getElementById('formRegister').classList.toggle('active', tab === 'register');
+    document.getElementById('formReset').classList.toggle('active', tab === 'reset');
+    document.getElementById('tabLogin').classList.toggle('active', tab === 'login');
+    document.getElementById('tabRegister').classList.toggle('active', tab === 'register');
+    clearMsgs();
+  }
+  function clearMsgs() {
+    ['loginError','loginSuccess','registerError','registerSuccess','resetError','resetSuccess'].forEach(id => {
+      const el = document.getElementById(id); el.style.display = 'none'; el.textContent = '';
+    });
+  }
+
+  function openResetPassword() {
+    const email = document.getElementById('loginEmail').value.trim();
+    if (email) document.getElementById('resetEmail').value = email;
+    switchTab('reset');
+  }
+
+  async function doResetPassword() {
+    const email = document.getElementById('resetEmail').value.trim();
+    clearMsgs();
+    if (!email) { showMsg('resetError', 'Informe seu e-mail.'); return; }
+    setBtn('btnReset', true);
+    try {
+      await auth.sendPasswordResetEmail(email);
+      showMsg('resetSuccess', 'Link enviado! Verifique sua caixa de entrada.');
+    } catch(e) {
+      const msgs = {
+        'auth/user-not-found': 'Nenhuma conta encontrada com este e-mail.',
+        'auth/invalid-email': 'E-mail inválido.'
+      };
+      showMsg('resetError', msgs[e.code] || 'Erro ao enviar. Tente novamente.');
+    }
+    setBtn('btnReset', false);
+  }
+  function showMsg(id, msg) {
+    const el = document.getElementById(id); el.textContent = msg; el.style.display = 'block';
+  }
+
+  async function doLogin() {
+    const email = document.getElementById('loginEmail').value.trim();
+    const pass  = document.getElementById('loginPass').value;
+    const remember = document.getElementById('rememberMe').checked;
+    clearMsgs();
+    if (!email || !pass) { showMsg('loginError', 'Preencha todos os campos.'); return; }
+    if (remember) {
+      localStorage.setItem('fiado_remember_email', email);
+      localStorage.setItem('fiado_remember', 'true');
+    } else {
+      localStorage.removeItem('fiado_remember_email');
+      localStorage.removeItem('fiado_remember');
+    }
+    setBtn('btnLogin', true);
+    try {
+      await auth.signInWithEmailAndPassword(email, pass);
+    } catch(e) {
+      showMsg('loginError', 'E-mail ou senha incorretos.');
+    } finally {
+      setBtn('btnLogin', false);
+    }
+  }
+
+  async function doRegister() {
+    const name  = document.getElementById('regName').value.trim();
+    const email = document.getElementById('regEmail').value.trim();
+    const pass  = document.getElementById('regPass').value;
+    const passC = document.getElementById('regPassConfirm').value;
+    clearMsgs();
+    if (!name || !email || !pass || !passC) { showMsg('registerError', 'Preencha todos os campos.'); return; }
+    if (pass.length < 6) { showMsg('registerError', 'A senha deve ter pelo menos 6 caracteres.'); return; }
+    if (pass !== passC) { showMsg('registerError', 'As senhas não coincidem.'); return; }
+    setBtn('btnRegister', true);
+    try {
+      const { user } = await auth.createUserWithEmailAndPassword(email, pass);
+      await user.updateProfile({ displayName: name });
+      showMsg('registerSuccess', 'Conta criada com sucesso! Entrando...');
+    } catch(e) {
+      setBtn('btnRegister', false);
+      const msgs = {
+        'auth/email-already-in-use': 'Este e-mail já está cadastrado.',
+        'auth/invalid-email': 'E-mail inválido.',
+        'auth/weak-password': 'Senha muito fraca.'
+      };
+      showMsg('registerError', msgs[e.code] || 'Erro ao criar conta.');
+    }
+  }
+
+  async function doLogout() {
+    if (!confirm('Deseja sair da sua conta?')) return;
+    await auth.signOut();
+    setBtn('btnLogin', false);
+    setBtn('btnRegister', false);
+    document.getElementById('loginEmail').value = '';
+    document.getElementById('loginPass').value = '';
+    clearMsgs();
+    switchTab('login');
+  }
+
+  // ===== FIRESTORE =====
+  function clientsRef() {
+    return db.collection('users').doc(currentUser.uid).collection('clients');
+  }
+  function companyRef() {
+    return db.collection('users').doc(currentUser.uid).collection('company').doc('data');
+  }
+
+  async function loadData() {
+    const [clientsSnap, companySnap] = await Promise.all([
+      clientsRef().orderBy('name').get(),
+      companyRef().get()
+    ]);
+    clients = clientsSnap.docs.map(d => ({ id: d.id, ...d.data(), _open: false }));
+    company = companySnap.exists ? companySnap.data() : { name: '', phone: '' };
+  }
+
+  async function saveClientDB(client) {
+    try {
+      const { id, _open, ...data } = client;
+      await clientsRef().doc(id).set(data);
+      showToast('Salvo!');
+    } catch(e) {
+      console.error('Erro ao salvar cliente:', e);
+      showToast('Erro ao salvar: ' + e.message);
+    }
+  }
+
+  async function deleteClientDB(id) {
+    try {
+      await clientsRef().doc(id).delete();
+      showToast('Excluído!');
+    } catch(e) {
+      console.error('Erro ao excluir:', e);
+      showToast('Erro ao excluir: ' + e.message);
+    }
+  }
+
+  async function saveCompanyDB() {
+    try {
+      await companyRef().set({ name: company.name, phone: company.phone });
+      showToast('Empresa salva!');
+    } catch(e) {
+      console.error('Erro ao salvar empresa:', e);
+      showToast('Erro ao salvar empresa: ' + e.message);
+    }
+  }
+
+  // ===== RENDER =====
+  function renderHeader() {
+    const el = document.getElementById('headerCompany');
+    el.textContent = company.name ? company.name + (company.phone ? ' · ' + company.phone : '') : '';
+  }
+
+  function renderSummary() {
+    const total  = clients.reduce((acc, c) => acc + Math.max(0, getDebt(c)), 0);
+    const active = clients.filter(c => getDebt(c) > 0).length;
+    document.getElementById('summaryBar').innerHTML = `
+      <div class="summary-card"><div class="s-label">Total de Clientes</div><div class="s-value s-clients">${clients.length}</div></div>
+      <div class="summary-card"><div class="s-label">Clientes com Fiado</div><div class="s-value s-debt">${active}</div></div>
+      <div class="summary-card"><div class="s-label">Total em Aberto</div><div class="s-value s-debt">${formatMoney(total)}</div></div>`;
+  }
+
+  function renderClients() {
+    const q = document.getElementById('searchInput').value.toLowerCase().trim();
+    const filtered = clients.filter(c => c.name.toLowerCase().includes(q));
+    const list = document.getElementById('clientList');
+
+    if (clients.length === 0) {
+      list.innerHTML = `<div class="empty-state"><div class="icon">&#128717;</div><p>Nenhum cliente cadastrado ainda.<br>Clique em <strong>+ Novo Cliente</strong> para começar.</p></div>`;
+      return;
+    }
+    if (filtered.length === 0) { list.innerHTML = `<div class="no-results">Nenhum cliente encontrado.</div>`; return; }
+
+    const sorted = [...filtered].sort((a, b) => {
+      const da = getDebt(a), db2 = getDebt(b);
+      if (da > 0 && db2 <= 0) return -1;
+      if (db2 > 0 && da <= 0) return 1;
+      return a.name.localeCompare(b.name);
+    });
+
+    list.innerHTML = sorted.map(c => {
+      const debt = getDebt(c);
+      const badgeClass = debt <= 0 ? 'debt-zero' : 'debt-positive';
+      const badgeText  = debt <= 0 ? 'Em dia' : formatMoney(debt);
+      const historyHTML = (c.history || []).length === 0
+        ? '<p style="color:#bbb;font-size:0.88rem;">Nenhuma movimentação.</p>'
+        : `<ul class="history-list">${[...c.history].reverse().map(h => `
+            <li class="history-item">
+              <span class="desc">${h.type === 'compra' ? '&#128722; ' : '&#9989; '}${h.desc}</span>
+              <span class="date">${formatDate(h.date)}</span>
+              <span class="value ${h.type === 'compra' ? 'value-compra' : 'value-pagamento'}">
+                ${h.type === 'compra' ? '+' : '-'}${formatMoney(h.value)}
+              </span>
+            </li>`).join('')}</ul>`;
+
+      return `
+        <div class="card" id="card-${c.id}">
+          <div class="card-header" onclick="toggleCard('${c.id}')">
+            <div class="avatar">${initials(c.name)}</div>
+            <div class="client-info">
+              <div class="client-name">${c.name}</div>
+              <div class="client-date">${c.phone ? c.phone + ' &bull; ' : ''}Desde ${new Date(c.createdAt).toLocaleDateString('pt-BR')}</div>
+            </div>
+            <span class="debt-badge ${badgeClass}">${badgeText}</span>
+            <svg class="chevron ${c._open ? 'rotated' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <polyline points="6 9 12 15 18 9"/>
+            </svg>
+          </div>
+          <div class="card-body ${c._open ? 'open' : ''}">
+            <div class="history-title">Hist&oacute;rico</div>
+            ${historyHTML}
+            <div class="action-row">
+              <button class="btn btn-danger btn-sm" onclick="openPurchaseModal('${c.id}')">+ Compra</button>
+              <button class="btn btn-success btn-sm" onclick="openPaymentModal('${c.id}')">&#128181; Pagamento</button>
+              <button class="btn btn-sm" onclick="shareWhatsApp('${c.id}')" style="background:#25D366;color:white;">&#128234; WhatsApp</button>
+              <button class="btn btn-warning btn-sm" onclick="openDeleteModal('${c.id}')">&#128465; Excluir</button>
+            </div>
+          </div>
+        </div>`;
+    }).join('');
+
+    renderSummary();
+  }
+
+  function toggleCard(id) {
+    const c = clients.find(x => x.id === id);
+    c._open = !c._open;
+    renderClients();
+  }
+
+  // ===== MODAIS =====
+  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+  function openModal(type) {
+    if (type === 'company') {
+      document.getElementById('companyName').value = company.name || '';
+      document.getElementById('companyPhone').value = company.phone || '';
+    }
+    document.getElementById('modal' + cap(type)).classList.add('show');
+    const first = document.querySelector('#modal' + cap(type) + ' input');
+    if (first) setTimeout(() => first.focus(), 50);
+  }
+
+  function closeModal(type) {
+    document.getElementById('modal' + cap(type)).classList.remove('show');
+    document.getElementById('modal' + cap(type)).querySelectorAll('input').forEach(el => {
+      if (!['companyName','companyPhone'].includes(el.id)) el.value = '';
+    });
+  }
+
+  async function saveNewClient() {
+    const name = document.getElementById('newClientName').value.trim();
+    if (!name) { alert('Informe o nome do cliente.'); return; }
+    if (!/^[a-zA-ZÀ-ÿ\s''\-]+$/.test(name)) { alert('O nome deve conter apenas letras.'); return; }
+    const phone = document.getElementById('newClientPhone').value.trim();
+    if (phone && !/^\d+$/.test(phone)) { alert('O telefone deve conter apenas dígitos numéricos.'); return; }
+    const id = Date.now().toString();
+    const newClient = {
+      id, name,
+      phone,
+      createdAt: new Date().toISOString(),
+      history: [], _open: true
+    };
+    clients.push(newClient);
+    closeModal('addClient');
+    renderSummary();
+    renderClients();
+    await saveClientDB(newClient);
+  }
+
+  function openPurchaseModal(id) { activeClientId = id; openModal('addPurchase'); }
+
+  async function savePurchase() {
+    const desc  = document.getElementById('purchaseDesc').value.trim();
+    const value = parseFloat(document.getElementById('purchaseValue').value);
+    if (!desc) { alert('Informe a descrição.'); return; }
+    if (!value || value <= 0) { alert('Informe um valor válido.'); return; }
+    const c = clients.find(x => x.id === activeClientId);
+    c.history.push({ type: 'compra', desc, value, date: new Date().toISOString() });
+    c._open = true;
+    closeModal('addPurchase');
+    renderSummary();
+    renderClients();
+    await saveClientDB(c);
+  }
+
+  function openPaymentModal(id) { activeClientId = id; openModal('payment'); }
+
+  async function savePayment() {
+    const value = parseFloat(document.getElementById('paymentValue').value);
+    const note  = document.getElementById('paymentNote').value.trim();
+    if (!value || value <= 0) { alert('Informe um valor válido.'); return; }
+    const c = clients.find(x => x.id === activeClientId);
+    c.history.push({ type: 'pagamento', desc: note ? 'Pagamento - ' + note : 'Pagamento', value, date: new Date().toISOString() });
+    c._open = true;
+    closeModal('payment');
+    renderSummary();
+    renderClients();
+    await saveClientDB(c);
+  }
+
+  function shareWhatsApp(id) {
+    const c = clients.find(x => x.id === id);
+    const debt = getDebt(c);
+    const emp = company.name ? company.name : 'nossa loja';
+
+    let msg = `📋 *Resumo do fiado — ${c.name}*\n`;
+    msg += `${emp}\n`;
+    msg += `─────────────────\n`;
+
+    if (c.history.length === 0) {
+      msg += `Nenhuma movimentação.\n`;
+    } else {
+      c.history.forEach(h => {
+        const data = new Date(h.date).toLocaleDateString('pt-BR');
+        const tipo = h.type === 'compra' ? '🛒' : '✅';
+        const sinal = h.type === 'compra' ? '+' : '-';
+        msg += `${tipo} ${data} — ${h.desc}: ${sinal}${formatMoney(h.value)}\n`;
+      });
+    }
+
+    msg += `─────────────────\n`;
+    msg += debt > 0
+      ? `💰 *Total em aberto: ${formatMoney(debt)}*`
+      : `✅ *Conta em dia*`;
+
+    const phone = c.phone ? c.phone.replace(/\D/g, '') : '';
+    const encoded = encodeURIComponent(msg);
+    const url = phone
+      ? `https://wa.me/55${phone}?text=${encoded}`
+      : `https://wa.me/?text=${encoded}`;
+
+    window.open(url, '_blank');
+  }
+
+  function openDeleteModal(id) { activeClientId = id; openModal('delete'); }
+
+  async function confirmDelete() {
+    const id = activeClientId;
+    clients = clients.filter(x => x.id !== id);
+    closeModal('delete');
+    renderClients();
+    await deleteClientDB(id);
+  }
+
+  async function saveCompany() {
+    company.name  = document.getElementById('companyName').value.trim();
+    company.phone = document.getElementById('companyPhone').value.trim();
+    renderHeader();
+    closeModal('company');
+    await saveCompanyDB();
+  }
+
+  // ===== EVENTOS =====
+  document.querySelectorAll('.overlay').forEach(overlay => {
+    overlay.addEventListener('click', e => {
+      if (e.target === overlay) {
+        const id = overlay.id.replace('modal', '');
+        closeModal(id.charAt(0).toLowerCase() + id.slice(1));
+      }
+    });
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      document.querySelectorAll('.overlay.show').forEach(o => {
+        const id = o.id.replace('modal', '');
+        closeModal(id.charAt(0).toLowerCase() + id.slice(1));
+      });
+    }
+    if (e.key === 'Enter' && document.getElementById('authScreen').style.display === 'flex') {
+      if (document.getElementById('formLogin').classList.contains('active')) doLogin();
+    }
+  });
+
+  // ===== INIT =====
+  const savedEmail = localStorage.getItem('fiado_remember_email');
+  const savedRemember = localStorage.getItem('fiado_remember');
+  if (savedEmail && savedRemember) {
+    document.getElementById('loginEmail').value = savedEmail;
+    document.getElementById('rememberMe').checked = true;
+  }
+
+  auth.onAuthStateChanged(async user => {
+    document.getElementById('loadingScreen').style.display = 'none';
+    if (user) {
+      currentUser = user;
+      document.getElementById('authScreen').style.display = 'none';
+      document.getElementById('appScreen').style.display = 'block';
+      document.getElementById('headerUser').textContent = user.displayName || user.email;
+      await loadData();
+      renderHeader();
+      renderSummary();
+      renderClients();
+    } else {
+      currentUser = null; clients = []; company = { name: '', phone: '' };
+      document.getElementById('appScreen').style.display = 'none';
+      document.getElementById('authScreen').style.display = 'flex';
+    }
+  });
+</script>
+</body>
+</html>
